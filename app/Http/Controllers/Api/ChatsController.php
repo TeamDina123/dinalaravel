@@ -118,11 +118,10 @@ class ChatsController extends Controller
             // Add user tags to chat (from consultation form answers)
             $user = $usersWithTags->get($chat->user_id);
             try {
-                if ($user && $user->tags instanceof \Illuminate\Database\Eloquent\Collection && $user->tags->count() > 0) {
-                    $chat->user_tags = $user->tags->pluck('name')->toArray();
-                } else {
-                    $chat->user_tags = [];
-                }
+                $relatedTags = $user && $user->relationLoaded('tags')
+                    ? $user->getRelation('tags')
+                    : collect();
+                $chat->user_tags = $relatedTags->pluck('name')->filter()->values()->all();
             } catch (\Exception $e) {
                 $chat->user_tags = [];
             }
@@ -154,11 +153,10 @@ class ChatsController extends Controller
         // Add user tags to chat response
         $user = User::with('tags')->find(Auth::id());
         try {
-            if($user && $user->tags instanceof \Illuminate\Database\Eloquent\Collection && $user->tags->count() > 0) {
-                $chat->user_tags = $user->tags->pluck('name')->toArray();
-            } else {
-                $chat->user_tags = [];
-            }
+            $relatedTags = $user && $user->relationLoaded('tags')
+                ? $user->getRelation('tags')
+                : collect();
+            $chat->user_tags = $relatedTags->pluck('name')->filter()->values()->all();
         } catch (\Exception $e) {
             $chat->user_tags = [];
         }

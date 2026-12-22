@@ -554,11 +554,11 @@ class ExerciseController extends Controller
 
     function getExercisesForUsers(Request $request)
     {
-        // Add tag filtering support
         $tags = $request->get('tags');
-        $tagArray = [];
-        if($tags) {
-            $tagArray = is_array($tags) ? $tags : explode(',', $tags);
+        $tagIds = [];
+        if ($tags) {
+            $rawTagIds = is_array($tags) ? $tags : explode(',', (string) $tags);
+            $tagIds = array_values(array_unique(array_filter(array_map('intval', $rawTagIds))));
         }
         $userLang = $this->currentUserLanguage();
         if (in_array($userLang, ['en', 'ar'], true)) {
@@ -570,27 +570,20 @@ class ExerciseController extends Controller
                 $q->where('language', 'en')->orWhere('language', 'no');
             });
         }
-        
-        // Filter by tags if provided
-        if(!empty($tagArray)) {
-            $query->where(function($q) use ($tagArray) {
-                foreach($tagArray as $tagId) {
-                    $q->orWhere('tags', 'like', '%'.$tagId.'%');
-                }
-            });
-        }
-        
+
         $exercises = $query->orderBy('created_at', 'desc')->get();
+        if ($tagIds !== []) {
+            $exercises = $exercises->filter(function ($item) use ($tagIds) {
+                return count(array_intersect(JsonList::ids($item->tags), $tagIds)) > 0;
+            })->values();
+        }
         foreach ($exercises as $item) {
             ContentLocaleResolver::overlayExercise($item, $userLang);
-            $tags = $item->tags ? explode(',', $item->tags) : [];
-            $item['tags_array'] = $tags;
-            // Add exercise details
-            if(!is_null($item->tags)) {
-                $item->tagNames = Tag::whereIn('id', $tags)->pluck('name')->toArray();
-            } else {
-                $item->tagNames = [];
-            }
+            $itemTagIds = JsonList::ids($item->tags);
+            $item['tags_array'] = $itemTagIds;
+            $item->tagNames = $itemTagIds === []
+                ? []
+                : Tag::whereIn('id', $itemTagIds)->pluck('name')->toArray();
         }
         return response()->json([
             'status' => true,

@@ -36,21 +36,23 @@ class UserInformationController extends Controller
             ->first();
 
         if ($GetUserData) {
-            // Get tags from user_tags relationship (new system)
-            // Tags are automatically generated from consultation form answers
-            $userTags = $GetUserData->tags;
-            if ($userTags && $userTags->count() > 0) {
-                $GetUserData->tags = $userTags->pluck('name')->toArray();
+            // users.tags is a legacy JSON column, so read the pivot relation explicitly.
+            $userTags = $GetUserData->relationLoaded('tags')
+                ? $GetUserData->getRelation('tags')
+                : collect();
+            if ($userTags->count() > 0) {
+                $tagNames = $userTags->pluck('name')->toArray();
             } else {
-                // Fallback to old tags column
-                $oldTags = $GetUserData->getOriginal('tags');
+                $oldTags = User::where('id', $id)->value('tags');
                 if (is_null($oldTags) || empty($oldTags)) {
-                    $GetUserData->tags = [];
+                    $tagNames = [];
                 } else {
                     $tagIds = json_decode($oldTags);
-                    $GetUserData->tags = Tag::whereIn('id', $tagIds)->pluck('name')->toArray();
+                    $tagNames = Tag::whereIn('id', $tagIds)->pluck('name')->toArray();
                 }
             }
+            $GetUserData->unsetRelation('tags');
+            $GetUserData->tags = $tagNames;
         }
         
         return $this->success($GetUserData, 'User data retrieved successfully');
